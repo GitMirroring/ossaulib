@@ -3,11 +3,15 @@
 
 (define-module (ossau ofx)
   #:use-module (ice-9 format)
+  #:use-module (ice-9 rdelim)
+  #:use-module (ice-9 string-fun)
   #:use-module (ice-9 textual-ports)
+  #:use-module (ossau fold-input)
   #:use-module (sxml match)
   #:use-module (sxml simple)
   #:export (format-2dp
 	    get-transactions
+	    get-transactions-txt
 	    tx:date
 	    tx:type
 	    tx:description
@@ -42,6 +46,29 @@
 		       transactions)))
 	  (else
 	   (loop (cdr data) transactions)))))
+
+;; Read transactions in ad-hoc text format, with:
+;; - one transaction per line
+;; - format "YYYY-MM-DD:DESCRIPTION:AMOUNT:", with final ":" sometimes
+;;   absent, and with no ":" allowed in DESCRIPTION
+;; - AMOUNT is positive for an expense and negative for income.
+(define (get-transactions-txt txtfile)
+  (with-input-from-file txtfile
+    (lambda ()
+      (reverse (fold-input (lambda (line acc)
+			     (cons (separate-fields-discarding-char
+				    #\:
+				    line
+				    (lambda (date desc amount . rest)
+				      (list date
+					    "?"
+					    desc
+					    (if (string-prefix? "-" amount)
+						(substring amount 1)
+						(string-append "-" amount)))))
+				   acc))
+			   '()
+			   read-line)))))
 
 (define (get-tag-value x . tags)
   (let loop ((x x) (tags tags))
